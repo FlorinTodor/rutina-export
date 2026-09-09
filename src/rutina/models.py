@@ -9,6 +9,8 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .transform import lateralidad
+
 # Hevy devuelve las horas en UTC. Sin convertir, un entreno empezado a la
 # 01:00 de Madrid (23:00 UTC del dia anterior) se guardaria en el dia que no
 # es. Ajustable con RUTINA_TZ por si algun dia cambias de pais.
@@ -42,20 +44,49 @@ class SetRecord:
     superset_id: int | None = None
 
     @property
+    def unilateral(self) -> bool:
+        """Si el ejercicio se hace un brazo (o una pierna) cada vez."""
+        return lateralidad.es_unilateral(self.exercise_title, self.exercise_template_id)
+
+    @property
+    def reps_lado(self) -> int | None:
+        """Repeticiones de un solo lado.
+
+        En los unilaterales las repeticiones se anotan sumando los dos brazos
+        (x12 son 6 y 6), asi que todo lo que compare una serie contra un rango
+        de repeticiones tiene que usar esto y no `reps`. Ver transform/lateralidad.
+        """
+        return lateralidad.reps_por_lado(
+            self.reps, self.exercise_title, self.exercise_template_id)
+
+    @property
     def volume_kg(self) -> float:
-        """Las series de calentamiento no cuentan para el volumen."""
+        """Las series de calentamiento no cuentan para el volumen.
+
+        Aqui van las repeticiones totales a proposito, tambien en los
+        unilaterales: seis por brazo a 10 kg son 120 kg movidos, igual que
+        doce repeticiones a 10 kg. El volumen es lo unico que la costumbre de
+        anotar la suma ya deja bien.
+        """
         if self.set_type == "warmup" or not self.weight_kg or not self.reps:
             return 0.0
         return round(self.weight_kg * self.reps, 2)
 
     @property
     def e1rm_kg(self) -> float | None:
-        """1RM estimado (Epley). Sin sentido por encima de ~12 reps."""
-        if not self.weight_kg or not self.reps or self.set_type == "warmup":
+        """1RM estimado (Epley). Sin sentido por encima de ~12 reps.
+
+        Cuenta por lado: un jalon unilateral anotado a 24 son 12 con cada
+        brazo, y Epley sigue teniendo algo que decir. Con las repeticiones
+        totales se descartaba la serie entera y ademas inflaba la estimacion
+        de las que no llegaban al corte.
+        """
+        reps = self.reps_lado
+        if not self.weight_kg or not reps or self.set_type == "warmup":
             return None
-        if self.reps > 12:
+        if reps > 12:
             return None
-        return round(self.weight_kg * (1 + self.reps / 30), 2)
+        return round(self.weight_kg * (1 + reps / 30), 2)
 
     @property
     def uid(self) -> str:

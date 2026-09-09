@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .config import Config
 from .models import to_jsonable
+from .transform import lateralidad
 
 log = logging.getLogger("rutina")
 
@@ -626,7 +627,12 @@ def main(argv=None) -> int:
 
     args = p.parse_args(argv)
     _setup_logging(args.verbose)
-    return args.fn(Config.load(args.config), args)
+    cfg = Config.load(args.config)
+    # Antes de tocar un solo entreno: de esto depende como se leen las
+    # repeticiones de los unilaterales en todo lo que venga despues.
+    lateralidad.configurar(cfg.hevy.reps_unilaterales,
+                           cfg.hevy.unilateral_extra, cfg.hevy.unilateral_no)
+    return args.fn(cfg, args)
 
 
 if __name__ == "__main__":

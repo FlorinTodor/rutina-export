@@ -12,6 +12,19 @@ csv_path = "data/raw/hevy_export.csv"
 # aquí. No borra nada, solo deja de contarlo. Vacío = todo el histórico.
 desde = ""
 
+# Cómo anotas los ejercicios a un brazo o a una pierna:
+#   "suma"      x12 son 6 con cada brazo. Es lo que hay aquí.
+#   "por_lado"  x12 son 12 con cada brazo, que es lo que asume Hevy.
+# Solo cambia el 1RM estimado y el objetivo de la doble progresión, que se
+# calculan por lado. El volumen sale igual con las dos.
+reps_unilaterales = "suma"
+# Los unilaterales se reconocen por el nombre ("unilateral", "single arm"...).
+# Aquí van los ids de plantilla de Hevy que no lo dicen en el título, y en
+# unilateral_no los que lo dicen sin serlo. Ids, no nombres: el id no cambia
+# al cambiar el idioma de la app.
+unilateral_extra = []
+unilateral_no = []
+
 [notion]
 token = ""
 # Se rellenan solos al ejecutar:  python -m rutina init-notion --parent-page <id>

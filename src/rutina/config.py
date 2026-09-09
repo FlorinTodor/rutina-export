@@ -27,6 +27,16 @@ class HevyConfig:
     api_key: str = ""
     csv_path: str = "data/raw/hevy_export.csv"
 
+    # Como anotas los ejercicios a un brazo o una pierna:
+    #   "suma"      x12 son 6 por brazo (lo de esta casa)
+    #   "por_lado"  x12 son 12 con cada brazo (lo que asume Hevy)
+    # Solo afecta al 1RM estimado y a la progresion; el volumen sale igual.
+    reps_unilaterales: str = "suma"
+    # Ids de plantilla de Hevy cuyo nombre no delata que son unilaterales
+    # (una elevacion lateral en polea, por ejemplo), y al reves.
+    unilateral_extra: list[str] = field(default_factory=list)
+    unilateral_no: list[str] = field(default_factory=list)
+
 
 @dataclass
 class HealthConfig:
@@ -83,6 +93,7 @@ class Config:
             ("hevy", "api_key"): "HEVY_API_KEY",
             ("hevy", "csv_path"): "HEVY_CSV_PATH",
             ("hevy", "desde"): "HEVY_DESDE",
+            ("hevy", "reps_unilaterales"): "HEVY_REPS_UNILATERALES",
             ("notion", "token"): "NOTION_TOKEN",
             ("notion", "parent_page_id"): "NOTION_PARENT_PAGE_ID",
             ("notion", "db_dias"): "NOTION_DB_DIAS",
@@ -95,6 +106,14 @@ class Config:
             val = os.environ.get(var)
             if val:
                 setattr(getattr(self, section), key, val.strip())
+
+        # Las listas vienen separadas por comas, que es lo unico que sabe
+        # guardar un secreto de GitHub Actions.
+        for key, var in (("unilateral_extra", "HEVY_UNILATERAL_EXTRA"),
+                         ("unilateral_no", "HEVY_UNILATERAL_NO")):
+            val = os.environ.get(var)
+            if val:
+                setattr(self.hevy, key, [x.strip() for x in val.split(",") if x.strip()])
 
     def save_db_ids(self, ids: dict[str, str]) -> None:
         """Escribe los ids de las bases recien creadas en config.toml."""

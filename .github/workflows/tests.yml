@@ -32,6 +32,12 @@ jobs:
         # teniendo aqui un test que lo habria visto.
         run: python tests/test_insights.py
 
+      - name: Los unilaterales cuentan por lado
+        # x24 en un jalon unilateral son 12 por brazo. Sin esto, Epley
+        # descartaba la serie y la progresion mandaba subir peso a mitad
+        # del rango.
+        run: python tests/test_lateralidad.py
+
       - name: La sincronizacion es idempotente
         run: python tests/test_sync_offline.py
 

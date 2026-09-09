@@ -137,6 +137,13 @@ jobs:
           # Corte por cambio de gimnasio. Se puede mover desde las variables
           # del repositorio sin tocar el código.
           HEVY_DESDE: ${{ vars.HEVY_DESDE }}
+          # Como se anotan los unilaterales, y los que no lo dicen en el
+          # nombre. Vacio a proposito: son ids del catalogo de Hevy, pero que
+          # un ejercicio se haga a un brazo o a dos depende de como entrene
+          # cada uno, asi que se pone en las variables del repositorio.
+          HEVY_REPS_UNILATERALES: ${{ vars.HEVY_REPS_UNILATERALES || 'suma' }}
+          HEVY_UNILATERAL_EXTRA: ${{ vars.HEVY_UNILATERAL_EXTRA }}
+          HEVY_UNILATERAL_NO: ${{ vars.HEVY_UNILATERAL_NO }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_PARENT_PAGE_ID: ${{ secrets.NOTION_PARENT_PAGE_ID }}
           NOTION_DB_DIAS: ${{ secrets.NOTION_DB_DIAS }}

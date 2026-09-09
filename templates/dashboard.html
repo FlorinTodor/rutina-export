@@ -322,7 +322,10 @@ const longd = iso => { const d = new Date(iso+"T00:00"); return d.getDate()+" "+
 const daysAgo = iso => Math.round((Date.now()-new Date(iso+"T00:00"))/864e5);
 // "0×12" no es una serie: en los ejercicios de peso corporal no hay kilos que
 // enseñar, y en los de tiempo no hay ni repeticiones.
-const serie = (w, r) => w ? `${w}×${r}` : r ? `${r} reps` : "—";
+// En los unilaterales las repeticiones anotadas son la suma de los dos brazos,
+// así que se dice cuántas hizo uno: sin eso, un "25×24" parece una serie de 24.
+const porLado = (r, uni) => uni && r ? ` <span class="m">(${Math.floor(r/2)}/lado)</span>` : "";
+const serie = (w, r, uni) => (w ? `${w}×${r}` : r ? `${r} reps` : "—") + (r ? porLado(r, uni) : "");
 
 let state = { sel: null, q: "", sort: "recent", muscle: null };
 
@@ -412,6 +415,7 @@ function render() {
 
 /* ---------- gráfica grande ---------- */
 let EXAXIS = null;   // ejes de la última gráfica de ejercicio, para el hover
+let EXUNI = false;   // y si ese ejercicio es unilateral, para los hover
 
 function chart(e) {
   const pts = e.pts.filter(p => p.e);
@@ -445,6 +449,7 @@ function chart(e) {
       text-anchor="middle" font-size="11" fill="var(--ink-3)">${short(p.d)}</text>`);
   }
   EXAXIS = { pts, X: i => X(xs[i]), Y: i => Y(pts[i].e) };
+  EXUNI = !!e.uni;
   const prI = ys.indexOf(Math.max(...ys));
   const dots = pts.map((p,i) => `<circle class="pt" data-i="${i}"
      cx="${X(xs[i]).toFixed(1)}" cy="${Y(p.e).toFixed(1)}"
@@ -480,7 +485,7 @@ function wireChartIn(raiz) {
   hover(box, pts, X, Y, i => {
     const p = pts[i];
     return `<b>${p.e} kg</b><span class="m">${longd(p.d)} · mejor serie
-      ${p.w}kg × ${p.r} · ${p.s} series · ${fmt(p.v)} kg de volumen</span>`;
+      ${serie(p.w, p.r, EXUNI)} · ${p.s} series · ${fmt(p.v)} kg de volumen</span>`;
   });
 }
 
@@ -493,7 +498,7 @@ function wireChart() {
   hover(box, pts, X, Y, i => {
     const p = pts[i];
     return `<b>${p.e} kg</b><span class="m">${longd(p.d)} · mejor serie
-      ${p.w}kg × ${p.r} · ${p.s} series · ${fmt(p.v)} kg de volumen</span>`;
+      ${serie(p.w, p.r, EXUNI)} · ${p.s} series · ${fmt(p.v)} kg de volumen</span>`;
   });
 }
 
@@ -531,7 +536,7 @@ function graficasSesion(e) {
         h, unit: "kg", label: "Carga de la sesión", cima: p => fmtn(p.v),
         marca: p => e.prDate && p.d === e.prDate,
         tip: p => `<b>${fmt(p.v)} kg</b><span class="m">${longd(p.d)} · ${p.s} series ·
-          ${p.n} repeticiones · mejor serie ${serie(p.w, p.r)}</span>`,
+          ${p.n} repeticiones · mejor serie ${serie(p.w, p.r, e.uni)}</span>`,
       }),
     });
   } else if (pts.some(p => p.n > 0)) {
@@ -544,7 +549,7 @@ function graficasSesion(e) {
       pinta: (c, h) => barChart(c, pts, "n", {
         h, unit: "reps", label: "Repeticiones", color: PAL.up, cima: p => p.n,
         tip: p => `<b>${p.n} repeticiones</b><span class="m">${longd(p.d)} ·
-          ${p.s} series · mejor ${serie(p.w, p.r)}</span>`,
+          ${p.s} series · mejor ${serie(p.w, p.r, e.uni)}</span>`,
       }),
     });
   } else if (pts.some(p => p.t > 0)) {
@@ -572,7 +577,7 @@ function graficasSesion(e) {
       pinta: (c, h) => barChart(c, conPeso, "w", {
         h, unit: "kg", label: "Peso de la mejor serie", color: PAL.steel,
         cima: p => "×" + p.r, marca: p => e.prWDate && p.d === e.prWDate,
-        tip: p => `<b>${serie(p.w, p.r)}</b><span class="m">${longd(p.d)} ·
+        tip: p => `<b>${serie(p.w, p.r, e.uni)}</b><span class="m">${longd(p.d)} ·
           la mejor serie de esa sesión${e.prWDate === p.d ? " · tu serie más pesada" : ""}</span>`,
       }),
     });
@@ -635,13 +640,22 @@ function graficasSesion(e) {
 /* El glosario que contesta a "¿y la diferencia entre PR y RM?", con los
    números de este ejercicio dentro para que no sea teoría. */
 function glosario(e) {
-  const pesada = e.prW ? serie(e.prW, e.prR) : null;
+  const pesada = e.prW ? serie(e.prW, e.prR, e.uni) : null;
   return `<details class="glos">
     <summary>Qué es un PR, qué es el 1RM y qué es el volumen</summary>
     <dl>
       <dt>Serie</dt>
       <dd><code>70×10</code> son 70 kg levantados 10 veces seguidas. Los
         calentamientos no entran en ningún número de esta página.</dd>
+${e.uni ? `
+      <dt>Este ejercicio es unilateral</dt>
+      <dd>Se hace un brazo (o una pierna) cada vez, y las repeticiones se anotan
+        <b>sumando los dos</b>: un <code>×24</code> son 12 con cada uno. Los
+        números impares son eso mismo, que un lado aguantó una más. Por eso el
+        1RM estimado y el objetivo siguiente cuentan por lado, y el rango va
+        hasta 24 anotadas en vez de hasta 12. El volumen no cambia: los kilos
+        movidos son los mismos se repartan como se repartan.</dd>
+` : ""}
 
       <dt>Volumen — la carga del día</dt>
       <dd>Peso × repeticiones, sumado en todas las series. Es cuánto has movido
@@ -695,7 +709,7 @@ function detail(e) {
     </div>
     <div class="tiles">
       <div class="tile hl"><span class="v">${e.prE ?? "—"} kg</span><span class="l">Récord 1RM est.</span></div>
-      <div class="tile"><span class="v">${e.prW != null ? serie(e.prW, e.prR) : "—"}</span>
+      <div class="tile"><span class="v">${e.prW != null ? serie(e.prW, e.prR, e.uni) : "—"}</span>
         <span class="l">Serie más pesada</span></div>
       <div class="tile"><span class="v ${cls}">${t > 0 ? "+" : ""}${t} kg</span><span class="l">Tendencia</span></div>
       <div class="tile"><span class="v">${e.sessions}</span><span class="l">Sesiones</span></div>
@@ -703,13 +717,15 @@ function detail(e) {
       <div class="tile"><span class="v">${daysAgo(e.last)} d</span><span class="l">Desde la última</span></div>
       ${e.prDate ? `<div class="tile"><span class="v ${daysAgo(e.prDate) > 60 ? "down" : ""}">${
         daysAgo(e.prDate)} d</span><span class="l">Desde el récord</span></div>` : ""}
-      ${e.next ? `<div class="tile hl"><span class="v">${e.next.w}<em>kg</em> × ${e.next.r}</span>
+      ${e.next ? `<div class="tile hl"><span class="v">${e.next.w}<em>kg</em> × ${e.next.r}${
+        porLado(e.next.r, e.uni)}</span>
         <span class="l">Siguiente objetivo</span></div>` : ""}
     </div>
     ${e.next ? `<p class="note" style="margin:-6px 0 16px">Doble progresión: la
       última vez hiciste <b>${e.next.de}</b>, así que toca ${e.next.sube === "reps"
-      ? `la misma carga y <b>una repetición más</b>`
-      : `subir a <b>${e.next.w} kg</b> y volver a 8 repeticiones`}. Es una
+      ? `la misma carga y <b>una repetición más${e.uni ? " con cada brazo" : ""}</b>`
+      : `subir a <b>${e.next.w} kg</b> y volver a 8 repeticiones${
+        e.uni ? " por brazo" : ""}`}. Es una
       orientación calculada, no lo que diga tu sensación del día.</p>` : ""}
     ${chart(e)}
     ${gs.html}
@@ -719,7 +735,7 @@ function detail(e) {
       <tbody>${rows.map(p => `<tr>
         <td>${longd(p.d)}</td>
         <td class="${p.e === prE ? "isPr" : ""}">${p.e || "—"}</td>
-        <td>${serie(p.w, p.r)}</td><td>${p.s}</td><td>${p.n || "—"}</td>
+        <td>${serie(p.w, p.r, e.uni)}</td><td>${p.s}</td><td>${p.n || "—"}</td>
         <td>${p.v ? fmt(p.v) : "—"}</td></tr>`).join("")}
       </tbody></table></div>
     ${e.aliases.length ? `<p class="sub" style="margin-top:12px">También registrado como:

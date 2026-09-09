@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .models import Workout
 from .transform.gifs import gif_url, load_both, match, load_hevy, match_hevy
+from .transform.lateralidad import es_unilateral
 from .transform import insights
 from .transform.metrics import DayRow, ExerciseStats
 
@@ -45,15 +46,25 @@ def _slug(nombre: str) -> str:
 # cualquier mancuerna o placa; en máquinas de placas el salto real puede ser
 # mayor y entonces esto es una orientación, no una orden.
 INCREMENTO_KG = 2.5
+# Rango de repeticiones POR LADO: se sube hasta el tope y entonces toca peso,
+# volviendo abajo. En un unilateral estos dos numeros se doblan, porque la
+# serie se anota sumando los dos brazos.
 TOPE_REPS = 12
+BASE_REPS = 8
 
 
-def _siguiente(pts: list[dict]) -> dict | None:
+def _siguiente(pts: list[dict], unilateral: bool = False) -> dict | None:
     """Qué toca la próxima vez, por doble progresión.
 
     Se sube de repeticiones hasta el tope y solo entonces de peso, volviendo
     abajo del rango. Sale de la mejor serie de la última sesión, que es lo
     que de verdad hiciste, y no del recuerdo.
+
+    En los unilaterales el rango es por brazo, pero la serie se anota sumando
+    los dos, así que aquí se dobla todo: el tope pasa de 12 a 24 y se sube de
+    dos en dos, una repetición con cada brazo. Sin esto el panel mandaba subir
+    peso a los 12 anotados, o sea a las 6 por brazo, cuando aún quedaba medio
+    rango por delante.
     """
     if not pts:
         return None
@@ -61,9 +72,13 @@ def _siguiente(pts: list[dict]) -> dict | None:
     peso, reps = u.get("w") or 0, u.get("r") or 0
     if not peso or not reps:
         return None
-    if reps < TOPE_REPS:
-        return {"w": peso, "r": reps + 1, "sube": "reps", "de": f"{peso:g}×{reps}"}
-    return {"w": round(peso + INCREMENTO_KG, 1), "r": 8, "sube": "peso",
+    lados = 2 if unilateral else 1
+    if reps < TOPE_REPS * lados:
+        # con el min, una serie impar arriba del rango (23 = 12 y 11) apunta
+        # a 24 y no a 25, que serian 13 con un brazo y ya es pasarse
+        return {"w": peso, "r": min(reps + lados, TOPE_REPS * lados),
+                "sube": "reps", "de": f"{peso:g}×{reps}"}
+    return {"w": round(peso + INCREMENTO_KG, 1), "r": BASE_REPS * lados, "sube": "peso",
             "de": f"{peso:g}×{reps}"}
 
 
@@ -122,6 +137,7 @@ def build_payload(workouts: list[Workout], rows: list[DayRow],
         found, _ = match(e.title, e.muscle_group, catalog, equip=e.equipment)
         anim = match_hevy(e.title, hevy_cat, e.equipment)
         clave = _slug(ALIAS.get(e.title, e.title))
+        uni = es_unilateral(e.title, e.template_id)
         propia = clave if clave in grabadas else None
         exercises.append({
             "name": e.title,
@@ -146,7 +162,10 @@ def build_payload(workouts: list[Workout], rows: list[DayRow],
             "prDate": e.best_e1rm_date.isoformat() if e.best_e1rm_date else None,
             "last": e.last_performed.isoformat() if e.last_performed else None,
             "trend": round(trend, 1), "pts": pts, "aliases": e.aliases,
-            "next": _siguiente(pts),
+            # uni: se hace un lado cada vez, y las repeticiones anotadas son
+            # la suma de los dos. El panel lo dice al enseñar cada serie.
+            "uni": uni,
+            "next": _siguiente(pts, uni),
         })
 
     # una fila por dia con TODO: entreno, actividad y composicion corporal
