@@ -20,6 +20,7 @@ android/local.properties
 # Lo que perdura son los data/raw/*.jsonl
 data/raw/health_export.json
 data/raw/fitdays_export.csv
+data/raw/fitdays_export.xlsx
 data/raw/hevy_export.csv
 node_modules/
 

@@ -90,11 +90,14 @@ a checklist: whatever is missing shows up at the top, in red, with a button.
 ### 3. FitDays (optional)
 
 If you use their scale and want all 15 metrics, enable the accessibility
-service from the app and grant it access to the `Documents` folder. It drives
-FitDays' interface on its own.
+service from the app. It drives FitDays' interface on its own and picks itself
+in the Android share sheet, which is where FitDays 2.0 hands over its export.
 
-> The service is restricted to FitDays in `res/xml/accesibilidad.xml`. It sees
-> no other app.
+> It only acts on FitDays and on that share sheet. Your contacts show up there
+> too, so it only ever presses an item whose text is exactly its own name.
+
+Without the service it also works by hand: in FitDays, export and choose
+*Rutina Export*. Needs FitDays 2.0 or later, with its interface in Spanish.
 
 ### 4. Everything else
 

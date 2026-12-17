@@ -6,4 +6,12 @@
         <item name="colorOnPrimary">@color/sobre_verde</item>
         <item name="android:statusBarColor">?attr/colorSurface</item>
     </style>
+
+    <!-- RecibirActivity: no pinta nada, solo recoge el fichero y avisa. -->
+    <style name="Tema.Invisible" parent="Tema">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

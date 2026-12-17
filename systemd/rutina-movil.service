@@ -11,8 +11,8 @@ WorkingDirectory=%h/rutina
 # sin ella se busca por mDNS y, si no aparece, se prueba por USB.
 Environment=FITDAYS_ADB_HOST=192.168.1.50:5555
 Environment=PYTHONPATH=src
-# El python del venv, no el del sistema: el export de FitDays es un Excel
-# antiguo y hace falta xlrd, que solo esta instalado aqui.
+# El python del venv, no el del sistema: para leer el Excel de FitDays hacen
+# falta openpyxl y xlrd, que solo estan instalados aqui.
 ExecStart=%h/rutina/.venv/bin/python %h/rutina/scripts/pull_movil.py
 # el movil puede estar apagado o fuera de casa: no es un fallo del sistema
 SuccessExitStatus=0 1

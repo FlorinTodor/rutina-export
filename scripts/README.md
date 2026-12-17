@@ -2,12 +2,9 @@
 
 ## adb_ui.py
 
-Controla el móvil por ADB para sacar el export de FitDays, que es la única vía
-para las 15 métricas de la báscula (Health Connect solo deja pasar 5).
-
-Pulsa los botones **buscándolos por su texto**, no por coordenadas fijas: se
-vuelca la jerarquía de la interfaz con `uiautomator` y se toca el centro del
-nodo que coincide. Así sobrevive a cambios de diseño y de resolución.
+Lee la pantalla del móvil por ADB y pulsa botones **buscándolos por su texto**.
+Lo usa `hevy_grabar.py`, y sirve para ver qué ha cambiado cuando una app se
+rediseña. FitDays ya no se maneja desde aquí: lo hace la app (`android/`).
 
 ### Preparación, una sola vez
 
@@ -27,20 +24,6 @@ python scripts/adb_ui.py dump              # ver la pantalla actual
 python scripts/adb_ui.py tap "Exportar"    # pulsar por texto
 ```
 
-### El recorrido del export en FitDays 1.28
-
-```
-Tablas → Datos del usuario → menú ⋮ → Exportar → Todas → icono de compartir
-      → Guardar en local
-```
-
-El fichero aparece en `/storage/emulated/0/Documents/FitdaysData_<epoch>.csv`,
-y pese a la extensión es un Excel antiguo OLE2. Se trae con `adb pull` y se
-importa con `python -m rutina import-fitdays <fichero>`.
-
-La primera vez la app muestra un aviso de ayuda que se come el primer toque:
-hay que descartarlo tocando en cualquier otro sitio.
-
 ## Los ficheros que dejamos en el móvil
 
 Todo lo que el pipeline genera en el teléfono vive en **una sola carpeta**:
@@ -48,7 +31,7 @@ Todo lo que el pipeline genera en el teléfono vive en **una sola carpeta**:
 ```
 /sdcard/Documents/rutina/
     health.json                  ← lo escribe la app de Health Connect
-    FitdaysData_<epoch>.csv      ← el export de FitDays, recogido ahí
+    FitdaysData_ultimo.xlsx      ← el export de FitDays, lo deja nuestra app
     ui.xml                       ← volcado de pantalla de adb_ui
 ```
 
@@ -208,8 +191,10 @@ Tarda ~30 s por ejercicio y solo hay que rehacerlo cuando aparezca uno nuevo.
 
 ## fitdays_pull.py — automatizado
 
-Hace el recorrido entero solo: abre la app, exporta, se trae el fichero, lo
-importa y sube el histórico al repositorio.
+Le pide el export a la app del móvil, se trae el fichero, lo importa y sube el
+histórico al repositorio. Los botones de FitDays los pulsa la app, así que hace
+falta tener activo su servicio de accesibilidad. Mientras lo pide el PC, la app
+no sube nada por su cuenta: sería el mismo dato dos veces.
 
 ```bash
 export FITDAYS_ADB_HOST=192.168.1.50:5555

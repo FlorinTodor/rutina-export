@@ -1,5 +1,6 @@
 requests>=2.32
 python-dateutil>=2.9
-# El export de FitDays dice .csv pero es un Excel antiguo OLE2.
-# Solo hace falta en el PC (scripts/), no en el workflow.
+# El export de FitDays: xlsx desde la 2.0, y antes un Excel antiguo (OLE2)
+# llamado .csv.
+openpyxl>=3.1
 xlrd>=2.0

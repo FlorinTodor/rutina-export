@@ -3,7 +3,6 @@ package com.rutina.export
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -23,11 +22,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
-import com.rutina.export.Ajustes.carpetaDocs
 import com.rutina.export.Ajustes.dias
 import com.rutina.export.Ajustes.horaMin
+import com.rutina.export.Ajustes.perfilFitdays
 import com.rutina.export.Ajustes.repo
 import com.rutina.export.Ajustes.ruta
+import com.rutina.export.Ajustes.soloLocalHasta
 import com.rutina.export.Ajustes.subirFitdays
 import com.rutina.export.Ajustes.token
 import com.rutina.export.Ajustes.ultimaSubida
@@ -56,6 +56,7 @@ import java.time.LocalDateTime
  *
  * Sigue aceptando el arranque por ADB, que es como la usa el PC:
  *     adb shell am start -n com.rutina.export/.MainActivity --ei dias 7
+ *     adb shell am start -n com.rutina.export/.MainActivity --ez fitdays true
  */
 class MainActivity : ComponentActivity() {
 
@@ -69,23 +70,6 @@ class MainActivity : ComponentActivity() {
     ) { dados ->
         concedidos = dados
         if (dados.isEmpty()) decir("No has concedido ningún permiso en Health Connect")
-        pintar()
-    }
-
-    /**
-     * Acceso a Documents, que hace falta para leer el CSV de FitDays.
-     *
-     * El almacenamiento por ambitos no deja leer con File el fichero que ha
-     * escrito otra app. Esto lo pide una vez con el selector del sistema y
-     * queda para siempre.
-     */
-    private val pedirCarpeta = registerForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        contentResolver.takePersistableUriPermission(
-            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        carpetaDocs = uri.toString()
         pintar()
     }
 
@@ -113,6 +97,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         dias = intent.getIntExtra("dias", dias).coerceIn(1, 400)
         val desdePC = intent.hasExtra("dias")
+        // solo al abrirse: al girar el movil se repite onCreate con el mismo intent
+        val fitdaysDesdePC = savedInstanceState == null && fitdaysParaElPC(intent)
 
         raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -150,6 +136,7 @@ class MainActivity : ComponentActivity() {
             when {
                 // el PC solo quiere el fichero; ya lo sube el mismo
                 desdePC -> exportar(subir = false)
+                fitdaysDesdePC -> Unit
                 faltanPermisos().isNotEmpty() -> pedirPermisos.launch(Salud.permisos)
             }
         }
@@ -168,10 +155,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (fitdaysParaElPC(intent)) return
         if (!intent.hasExtra("dias")) return
         dias = intent.getIntExtra("dias", dias).coerceIn(1, 400)
         if (::raiz.isInitialized) pintar()
         exportar(subir = false)
+    }
+
+    /**
+     * El PC pide los pesajes y recoge el fichero el mismo: no se sube desde
+     * aqui. El recorrido por FitDays es el de siempre, el del servicio.
+     */
+    private fun fitdaysParaElPC(i: Intent): Boolean {
+        if (!i.getBooleanExtra("fitdays", false)) return false
+        soloLocalHasta = System.currentTimeMillis() + 5 * 60_000
+        FitdaysServicio.pedirExport()
+        return true
     }
 
     override fun onResume() {
@@ -219,17 +218,6 @@ class MainActivity : ComponentActivity() {
                   else -> "apagada: FitDays no se exportará"
               },
               "Activar" to { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
-        punto(carpetaDocs.isNotEmpty(), "Carpeta Documents",
-              when {
-                  carpetaDocs.isNotEmpty() -> "concedida"
-                  !subirFitdays -> "sin dar, y FitDays está desmarcado más abajo"
-                  else -> "sin dar: no puedo leer el CSV de FitDays"
-              },
-              "Dar acceso" to {
-                  pedirCarpeta.launch(Uri.parse(
-                      "content://com.android.externalstorage.documents/document/primary%3ADocuments"))
-              })
-
         if (pendientes.isNotEmpty()) {
             raiz.addView(rotulo("Falta por configurar"))
             raiz.addView(tarjeta(pendientes))
@@ -297,13 +285,19 @@ class MainActivity : ComponentActivity() {
         raiz.addView(boton("Apuntar medidas de cinta") {
             startActivity(Intent(this, MedidasActivity::class.java))
         })
+        if (perfilFitdays.isNotEmpty()) {
+            raiz.addView(boton("Olvidar el perfil de FitDays · $perfilFitdays") {
+                perfilFitdays = ""
+                pintar()
+                decir("El próximo export fijará el perfil que esté elegido en FitDays.")
+            })
+        }
         // Este NO mira la casilla: si lo pulsas es que quieres FitDays ahora,
         // desmarcado o no. La casilla decide lo que se hace SOLO.
         raiz.addView(boton("Exportar FitDays ahora") {
             if (!Fitdays.servicioActivo(this)) decir("Activa antes la accesibilidad")
-            else if (carpetaDocs.isEmpty()) decir("Da antes acceso a la carpeta Documents")
             else {
-                decir("Abriendo FitDays, tarda unos 45 segundos.\nNo toques la pantalla mientras.")
+                decir("Abriendo FitDays, tarda unos 25 segundos.\nNo toques la pantalla mientras.")
                 FitdaysServicio.pedirExport()
             }
         })
@@ -353,7 +347,7 @@ class MainActivity : ComponentActivity() {
      * La casilla que deja fuera FitDays.
      *
      * Health Connect se lee en segundo plano en dos segundos; FitDays no: hay
-     * que abrir su app y pasar 45 segundos pulsando botones con la pantalla
+     * que abrir su app y pasar medio minuto pulsando botones con la pantalla
      * encendida y sin tocarla. Hay dias en que solo se quiere lo que ya esta
      * recogido (el reloj, y lo de Hevy que sube el workflow) sin pagar ese
      * peaje, y hasta ahora la unica forma era apagar la accesibilidad entera.
@@ -385,7 +379,7 @@ class MainActivity : ComponentActivity() {
         })
         caja.addView(parrafo(if (subirFitdays)
                 "Tras subir la salud, abre FitDays y exporta los pesajes. Tarda unos " +
-                "45 segundos con la pantalla encendida."
+                "25 segundos con la pantalla encendida."
             else "FitDays no se abrirá: ni ahora ni a las ${TrabajoDiario.hora(this)}."))
         return caja
     }

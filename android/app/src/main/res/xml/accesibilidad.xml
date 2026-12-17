@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Solo se declara FitDays en packageNames: el servicio no ve ninguna otra
-     app. Sin esa linea tendria acceso a todo lo que aparezca en pantalla. -->
+<!-- FitDays, y el menu de compartir de Android, que es donde FitDays 2.0 entrega
+     el fichero. Para ver ese menu hace falta flagRetrieveInteractiveWindows:
+     se abre en una ventana aparte. packageNames limita los EVENTOS que llegan,
+     no lo que el servicio podria leer; lo que de verdad lo limita es que el
+     codigo solo mira esas dos ventanas, y solo mientras exporta. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeAllMask"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/accesibilidad_desc"
     android:notificationTimeout="100"
-    android:packageNames="cn.fitdays.fitdays" />
+    android:packageNames="cn.fitdays.fitdays,com.android.intentresolver" />

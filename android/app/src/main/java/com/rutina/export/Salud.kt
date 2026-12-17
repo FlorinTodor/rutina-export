@@ -229,7 +229,10 @@ object Salud {
      * asi en el movil nunca hay mas de un fichero nuestro y el PC sabe
      * exactamente cual borrar despues.
      */
-    fun escribir(ctx: Context, nombre: String, contenido: String): String {
+    fun escribir(ctx: Context, nombre: String, contenido: String): String =
+        escribir(ctx, nombre, contenido.toByteArray(), "application/json")
+
+    fun escribir(ctx: Context, nombre: String, contenido: ByteArray, tipo: String): String {
         val col = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val previo = ctx.contentResolver.query(
             col, arrayOf(MediaStore.MediaColumns._ID),
@@ -239,12 +242,12 @@ object Salud {
 
         val uri = previo ?: ctx.contentResolver.insert(col, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, nombre)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            put(MediaStore.MediaColumns.MIME_TYPE, tipo)
             put(MediaStore.MediaColumns.RELATIVE_PATH, CARPETA)
         }) ?: throw IOException("MediaStore no me deja crear $CARPETA/$nombre")
 
         ctx.contentResolver.openOutputStream(uri, "wt").use {
-            (it ?: throw IOException("No puedo escribir en $uri")).write(contenido.toByteArray())
+            (it ?: throw IOException("No puedo escribir en $uri")).write(contenido)
         }
         return "$CARPETA/$nombre"
     }

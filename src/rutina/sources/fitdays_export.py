@@ -3,8 +3,12 @@
 Es la unica via para las metricas que Health Connect no contempla: grasa
 visceral y subcutanea, musculo esqueletico, proteina y edad corporal.
 
-Donde esta el export, que la app no documenta:
-    Tablas -> History Records -> una fecha -> boton "+" arriba -> Exportar
+Donde esta el export en FitDays 2.0:
+    Peso -> Registros historicos -> Ver todos -> ··· -> Exportar datos
+
+La 2.0 (noviembre de 2026) entrega un .xlsx con 22 columnas y otras cabeceras:
+"Tiempo", "TMB", "Edad del cuerpo", la fecha delante de la hora y los huecos
+como "--". Se siguen leyendo los de la 1.x, que es de donde sale lo de abajo.
 
 Rarezas del fichero, verificadas contra el formato que documento
 https://gitlab.com/leroyzwakman1/runalyze-fitdays :
@@ -35,7 +39,7 @@ log = logging.getLogger(__name__)
 
 # campo del modelo -> nombres de columna en los idiomas que hemos visto
 COLUMNS: dict[str, tuple[str, ...]] = {
-    "measured_at":              ("fecha", "date", "datum", "time", "hora"),
+    "measured_at":              ("fecha", "tiempo", "date", "datum", "time", "hora"),
     "weight_kg":                ("peso", "weight", "gewicht"),
     "bmi":                      ("imc", "bmi"),
     "fat_percent":              ("grasa corporal", "body fat", "lichaamsvet", "grasa"),
@@ -47,10 +51,14 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "muscle_mass_kg":           ("masa muscular", "muscle mass", "spiermassa"),
     "bone_mass_kg":             ("masa osea", "masa esqueletica", "bone mass", "botmassa"),
     "protein_percent":          ("proteina", "protein", "eiwit"),
-    "bmr_kcal":                 ("bmr", "metabolismo basal", "basal"),
-    "body_age":                 ("edad corporal", "body age", "lichaamsleeftijd"),
+    "bmr_kcal":                 ("bmr", "tmb", "metabolismo basal", "basal"),
+    "body_age":                 ("edad corporal", "edad del cuerpo", "body age", "lichaamsleeftijd"),
 }
-# el orden documentado, por si las cabeceras no se reconocen
+# "Masa grasa" y "Peso corporal libre de grasa", que la 2.0 ya trae, se dejan
+# fuera a proposito: se siguen calculando abajo, como en todo el historico. Los
+# de la app redondean distinto y moverian en decimas tres anos de pesajes.
+
+# el orden de la 1.x, por si sus cabeceras no se reconocen
 POSITIONAL = ["measured_at", "weight_kg", "bmi", "fat_percent",
               "subcutaneous_fat_percent", "heart_rate", None, "visceral_fat",
               "water_percent", "skeletal_muscle_percent", "muscle_mass_kg",
@@ -112,8 +120,11 @@ def _rows(path: Path) -> list[list]:
 
     if head.startswith(b"PK"):                        # xlsx
         from openpyxl import load_workbook
-        ws = load_workbook(path, read_only=True, data_only=True).worksheets[0]
-        return [list(r) for r in ws.iter_rows(values_only=True)]
+        # Abierto y no por su ruta: con una ruta openpyxl mira la extension y
+        # rechaza el fichero, que llega del movil llamandose fitdays.csv.
+        with path.open("rb") as fh:
+            ws = load_workbook(fh, data_only=True).worksheets[0]
+            return [list(r) for r in ws.iter_rows(values_only=True)]
 
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     if "<table" in text[:2000].lower():               # a veces es HTML
@@ -139,20 +150,36 @@ def load(path: str | Path) -> list[BodyMeasurement]:
     header = [_norm(c) for c in table[0]]
     mapping: dict[int, str] = {}
     for field, names in COLUMNS.items():
-        for i, col in enumerate(header):
-            if i in mapping:
-                continue
-            if any(col == n or col.startswith(n) for n in names):
-                mapping[i] = field
-                break
+        # primero el nombre exacto: "peso" tambien es el principio de "peso del
+        # agua" y de "peso corporal ideal"
+        libres = [(i, col) for i, col in enumerate(header) if i not in mapping]
+        i = next((i for i, col in libres if col in names),
+                 next((i for i, col in libres if col.startswith(names)), None))
+        if i is not None:
+            mapping[i] = field
 
     if "measured_at" not in mapping.values():
+        # Adivinar por posicion solo vale si la tabla tiene la forma de la 1.x.
+        # Con otra cosa meteria cada dato en la columna de al lado sin avisar.
+        if len(header) != len(POSITIONAL):
+            raise ValueError(
+                f"FitDays ha cambiado el formato del export: {len(header)} columnas "
+                f"({', '.join(header)}). No importo nada.")
         log.warning("Cabeceras no reconocidas (%s); se usa el orden documentado",
                     ", ".join(header[:4]))
         mapping = {i: f for i, f in enumerate(POSITIONAL) if f}
 
+    # De mas antiguo a mas nuevo. En un mismo minuto puede haber dos pesajes (el
+    # primero sin grasa, por pisar mal) y vale el ultimo; la 1.x los escribia
+    # en ese orden y la 2.0 al reves.
+    filas = table[1:]
+    col = next(i for i, f in mapping.items() if f == "measured_at")
+    fechas = [w for w in (_when(f[col]) for f in (filas[0], filas[-1]) if col < len(f)) if w]
+    if len(fechas) == 2 and fechas[0] > fechas[1]:
+        filas = filas[::-1]
+
     out: dict[datetime, BodyMeasurement] = {}
-    for row in table[1:]:
+    for row in filas:
         vals: dict[str, object] = {}
         for i, field in mapping.items():
             if i >= len(row):

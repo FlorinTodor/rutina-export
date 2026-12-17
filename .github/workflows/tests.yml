@@ -38,6 +38,11 @@ jobs:
         # del rango.
         run: python tests/test_lateralidad.py
 
+      - name: El export de FitDays se lee bien
+        # La 2.0 cambio las cabeceras y el importador habria metido cada
+        # metrica en la columna de al lado sin dar error.
+        run: python tests/test_fitdays.py
+
       - name: La sincronizacion es idempotente
         run: python tests/test_sync_offline.py
 

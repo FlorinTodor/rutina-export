@@ -91,11 +91,15 @@ en rojo con su botón.
 ### 3. FitDays (opcional)
 
 Si usas su báscula y quieres las 15 métricas, activa el servicio de
-accesibilidad desde la app y dale acceso a la carpeta `Documents`. Hace el
-recorrido por su interfaz él solo.
+accesibilidad desde la app. Hace el recorrido por su interfaz él solo y se elige
+a sí mismo en el menú de compartir de Android, que es donde FitDays 2.0 entrega
+el export.
 
-> El servicio está limitado a FitDays en `res/xml/accesibilidad.xml`. No ve
-> ninguna otra app.
+> Solo actúa sobre FitDays y sobre ese menú. Ahí salen también tus contactos,
+> así que únicamente pulsa un elemento cuyo texto sea exactamente su nombre.
+
+Sin el servicio también funciona a mano: en FitDays, exporta y elige *Rutina
+Export*. Hace falta FitDays 2.0 o posterior, con la interfaz en español.
 
 ### 4. El resto
 

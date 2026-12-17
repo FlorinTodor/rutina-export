@@ -21,7 +21,8 @@ object Ajustes {
     private const val DIAS = "dias"
     private const val PENDIENTE = "fitdays_pendiente"
     private const val SUBIR_FITDAYS = "subir_fitdays"
-    private const val DOCS = "carpeta_docs"
+    private const val PERFIL = "fitdays_perfil"
+    private const val SOLO_LOCAL = "fitdays_solo_local"
     private const val RUTA = "ruta"
     private const val MEDIDAS = "medidas"
     private const val HORA = "hora_min"
@@ -68,7 +69,7 @@ object Ajustes {
      *
      * Marcado por defecto: lo normal es subirlo todo. Se desmarca los dias en
      * que solo interesa lo que ya esta en el movil sin tocar nada (reloj y
-     * Hevy) y no apetece que la app abra FitDays y pase 45 segundos pulsando
+     * Hevy) y no apetece que la app abra FitDays y pase medio minuto pulsando
      * botones por su cuenta.
      *
      * Se guarda, asi que tambien se salta la ejecucion automatica mientras
@@ -84,17 +85,21 @@ object Ajustes {
         get() = prefs(this).getString(PENDIENTE, "").orEmpty()
         set(v) { prefs(this).edit().putString(PENDIENTE, v).apply() }
 
+    /** De que perfil de FitDays son los pesajes. Lo fija el primer export. */
+    var Context.perfilFitdays: String
+        get() = prefs(this).getString(PERFIL, "").orEmpty()
+        set(v) { prefs(this).edit().putString(PERFIL, v).apply() }
+
     /**
-     * Permiso persistente sobre la carpeta Documents, en forma de URI.
+     * Hasta cuando (epoch en ms) el export de FitDays se queda en el movil.
      *
-     * Hace falta porque el almacenamiento por ambitos no deja leer con la API
-     * de File el fichero que ha escrito OTRA app. Se pide una vez con el
-     * selector del sistema y queda concedido para siempre. Es mucho mas
-     * estrecho que MANAGE_EXTERNAL_STORAGE, que daria acceso a todo.
+     * Lo pone el PC antes de pedir un export: el fichero lo recoge el, y si
+     * ademas lo subiera el movil habria dos push del mismo dato. Caduca solo,
+     * para que un PC que se corta a medias no deje el movil sin subir.
      */
-    var Context.carpetaDocs: String
-        get() = prefs(this).getString(DOCS, "").orEmpty()
-        set(v) { prefs(this).edit().putString(DOCS, v).apply() }
+    var Context.soloLocalHasta: Long
+        get() = prefs(this).getLong(SOLO_LOCAL, 0)
+        set(v) { prefs(this).edit().putLong(SOLO_LOCAL, v).apply() }
 
     /**
      * Las tandas de cinta metrica, en JSON.

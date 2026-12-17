@@ -36,7 +36,7 @@ Connect, que es justo la mitad que funciona bloqueada.
 
 La casilla **«Subir también FitDays»**, marcada por defecto, deja fuera esa
 segunda mitad. Los días que solo interesa lo ya recogido —el reloj, y lo de
-Hevy que sube el workflow— evita los 45 segundos de pantalla encendida
+Hevy que sube el workflow— evita el medio minuto de pantalla encendida
 pulsando botones ajenos. Se guarda: mientras esté desmarcada tampoco lo hace
 la ejecución de las 20:45, y la pantalla lo dice debajo de la casilla. El
 botón *Exportar FitDays ahora* la ignora a propósito: si lo pulsas, lo
@@ -86,13 +86,43 @@ hacía y obligaba a tomar el máximo por fecha.
 
 ## El servicio de accesibilidad
 
-Está limitado a FitDays en `res/xml/accesibilidad.xml`
-(`android:packageNames="cn.fitdays.fitdays"`). Sin esa línea vería todo lo que
-apareciera en tu pantalla. Con ella, solo esa app.
+El recorrido en FitDays 2.0:
 
-Busca los botones **por su texto**, no por coordenadas, igual que hacía el
-script de ADB, y pulsa el nodo (`ACTION_CLICK`) en lugar de simular un dedo:
-funciona aunque el botón esté desplazado y no depende de la resolución.
+```
+Hogar → Peso → Registros históricos → Ver todos los registros → ···
+      → Exportar datos → Seleccionar todo → Exportar
+      → menú de compartir → Rutina Export
+```
+
+Busca los botones **por su texto**, no por coordenadas, y pulsa el nodo
+(`ACTION_CLICK`) en lugar de simular un dedo: funciona aunque el botón esté
+desplazado y no depende de la resolución. El texto se compara entero: en el
+menú ··· «Eliminar datos» está pegado a «Exportar datos».
+
+La 2.0 ya no guarda el fichero, abre el menú de compartir de Android. La app se
+ofrece ahí como destino (`RecibirActivity`) y se elige a sí misma. En ese menú
+salen también **contactos de WhatsApp y Telegram**, así que solo pulsa el
+elemento cuyo texto es exactamente su nombre; si no lo encuentra, cierra y lo
+apunta como fallo. Samsung esconde las apps poco usadas detrás de «Más»: lo
+despliega si hace falta.
+
+`android:packageNames` limita los *eventos* que recibe el servicio, no lo que
+podría leer. Lo que lo limita de verdad es el código: solo mira FitDays y el
+menú de compartir, y solo mientras exporta.
+
+### Los perfiles
+
+Una cuenta de FitDays puede tener varias personas y exporta la que esté elegida
+en ese momento. El primer export fija el perfil, por el nombre que trae el
+fichero, y los de otra persona se rechazan en vez de mezclarse con tu histórico.
+Se cambia con el botón *Olvidar el perfil de FitDays*.
+
+### Por qué no la API
+
+FitDays no tiene API oficial. La de su nube está documentada por terceros y
+funciona, pero **solo admite una sesión por cuenta**: entrar desde un script
+echa a la app del móvil, y con una báscula Bluetooth es la app la que recoge los
+pesajes. Con una báscula wifi sí podría compensar.
 
 ## Requisitos de compilación
 

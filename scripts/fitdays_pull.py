@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Saca el export de FitDays del movil y lo importa. Pensado para un cron.
+"""Trae el export de FitDays al PC y lo importa. Pensado para un cron.
 
 Tiene que correr en el PC, no en GitHub Actions: la nube no puede hablar con
 tu movil. Se ejecuta antes que el workflow para que este encuentre los datos
 ya subidos al repositorio.
 
-El recorrido en la app (version 1.28):
-    Tablas -> Datos del usuario -> menu ⋮ -> Exportar -> Todas
-           -> icono de compartir -> Guardar en local
+Este script NO pulsa botones. Se lo pide a la app del movil (android/), que es
+la que sabe manejar FitDays, y recoge el fichero. Antes el recorrido estaba
+escrito dos veces, aqui y en la app, y con cada cambio de FitDays habia que
+arreglar los dos. Ademas, la 2.0 entrega el fichero por el menu de compartir,
+donde salen contactos: dar ahi toques por coordenadas desde fuera es jugarsela.
 
-Los botones se buscan por su texto, no por coordenadas: asi aguanta cambios
-de diseno y de resolucion.
+Hace falta, por tanto, la app instalada y su servicio de accesibilidad activo.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import shlex
 import subprocess
 import sys
 import time
@@ -26,94 +26,40 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import movil  # noqa: E402
-from adb_ui import dump, find, sh, tap  # noqa: E402
+from health_pull import ACTIVIDAD, PKG  # noqa: E402
 from movil import Fallo, conectar, despertar  # noqa: E402
 
 log = logging.getLogger("fitdays")
 
-PKG = "cn.fitdays.fitdays"
-EXPORT_DIR = "/storage/emulated/0/Documents"
+REMOTO = f"{movil.CARPETA}/FitdaysData_ultimo.xlsx"
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# ----------------------------------------------------------------- pasos
+def exportar(segundos: int = 150) -> None:
+    """Pide el export a la app y espera a que deje el fichero."""
+    activos = movil.shell("settings get secure enabled_accessibility_services")
+    if f"{PKG}/" not in activos:
+        raise Fallo("El servicio de accesibilidad de Rutina Export esta apagado. "
+                    "Activalo en el movil: Ajustes > Accesibilidad > Apps instaladas.")
 
-def pulsar(texto: str, intentos: int = 6, espera: float = 1.5) -> None:
-    """Busca por texto y pulsa. Reintenta: la app tarda en pintar."""
-    for i in range(intentos):
-        n = find(dump(), texto)
-        if n:
-            log.info("  pulso %r en %s", texto, n["xy"])
-            tap(n)
+    # el de otra vez fuera, para no confundirlo con el que se pide ahora
+    movil.borrar(REMOTO)
+    desde = movil.shell("date +%s").strip()
+    log.info("Pidiendo el export a la app; no toques el movil")
+    movil.shell(f"am start -n {ACTIVIDAD} --ez fitdays true")
+
+    limite = time.time() + segundos
+    while time.time() < limite:
+        time.sleep(2)
+        registro = movil.adb("logcat", "-d", "-T", f"{desde}.000", "-s", "rutina").stdout
+        for linea in registro.splitlines():
+            if "FitDays FALLO" in linea or "no esta activo" in linea:
+                raise Fallo("La app dice: " + linea.split(": ", 1)[-1])
+        # la linea sale cuando el fichero ya esta cerrado, no a medio escribir
+        if "FitDays: guardado" in registro and movil.existe(REMOTO):
             return
-        time.sleep(espera)
-    raise Fallo(f"No encuentro {texto!r} en pantalla tras {intentos} intentos")
-
-
-def exportar() -> None:
-    log.info("Abriendo FitDays")
-    sh("shell", "am", "force-stop", PKG)          # empezar desde un estado conocido
-    time.sleep(1)
-    sh("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-    time.sleep(5)
-
-    pulsar("Tablas")
-    pulsar("Datos del usuario")
-    time.sleep(2)
-
-    # el aviso de ayuda de la app se come el primer toque en el menu
-    sh("shell", "input", "tap", "540", "1600")
-    time.sleep(1)
-    pulsar("choose_iv")                            # menu de tres puntos
-    pulsar("Exportar")
-    pulsar("Todas")
-
-    # el icono de compartir esta entre los dos botones y no tiene texto
-    n = find(dump(), "comparison_data_tips")
-    if not n:
-        raise Fallo("No encuentro el boton de compartir del export")
-    log.info("  pulso el icono de compartir en %s", n["xy"])
-    tap(n)
-    time.sleep(2)
-
-    pulsar("Guardar en local")
-    time.sleep(4)
-
-
-def traer(destino: Path) -> str:
-    """Trae el export a `destino` y devuelve su ruta EXACTA en el movil.
-
-    No borra nada. El borrado se hace al final, y solo del fichero que se ha
-    traido, cuando ya se sabe que el import ha funcionado: si se borrase aqui
-    y el importador fallara, el dato del movil ya no estaria para reintentar.
-
-    Los exports viejos que la app haya ido dejando sueltos por Documents se
-    recogen en la carpeta del pipeline, pero NO se borran: se quedan ahi para
-    que los mires y los borres tu si quieres.
-    """
-    salida = movil.shell(f"ls -1 {shlex.quote(EXPORT_DIR)}")
-    sueltos = [f"{EXPORT_DIR}/{n.strip()}" for n in salida.splitlines()
-               if n.strip().startswith("FitdaysData_")]
-    if not sueltos:
-        raise Fallo(f"La app no dejo ningun fichero en {EXPORT_DIR}")
-
-    recogidos = []
-    for f in sueltos:
-        try:
-            recogidos.append(movil.mover(f))
-        except (movil.Rechazado, RuntimeError) as e:
-            log.warning("Dejo %s donde estaba: %s", Path(f).name, e)
-    if not recogidos:
-        raise Fallo("No pude recoger ningun export en la carpeta del pipeline")
-    if len(recogidos) > 1:
-        log.info("Habia %d exports sueltos; los he juntado en %s",
-                 len(recogidos), movil.CARPETA)
-
-    # el mas reciente por nombre: la app los sella con la fecha
-    remoto = sorted(recogidos)[-1]
-    movil.traer(remoto, destino)
-    log.info("Traido %s (%d KB)", Path(remoto).name, destino.stat().st_size // 1024)
-    return remoto
+    raise Fallo(f"La app no dejo el export en {segundos}s. "
+                "Para ver que paso:  adb logcat -d -s rutina")
 
 
 def main() -> int:
@@ -138,8 +84,10 @@ def main() -> int:
 
         despertar(os.environ.get("FITDAYS_PIN"))
         exportar()
-        local = ROOT / "data" / "raw" / "fitdays_export.csv"
-        remoto = traer(local)
+        local = ROOT / "data" / "raw" / "fitdays_export.xlsx"
+        remoto = REMOTO
+        movil.traer(remoto, local)
+        log.info("Traido %s (%d KB)", Path(remoto).name, local.stat().st_size // 1024)
 
         r = subprocess.run([sys.executable, "-m", "rutina", "import-fitdays",
                             str(local)],
@@ -159,7 +107,6 @@ def main() -> int:
         else:
             movil.borrar(remoto)
 
-        sh("shell", "input", "keyevent", "KEYCODE_HOME")
         subido = False
         if not args.no_push:
             subido = movil.publicar(
